@@ -56,6 +56,12 @@ poetry install
 
 ## Running
 
+From the root directory of the repo on your system:
+
+```bash
+poetry env activate
+```
+
 ```bash
 cjef@jaguar:[~/src/hushnow]:(main)
 [Exit: 2] 01:48: poetry run hushnow -i ~/Movies/2026-12-07\ 20-02-15.mp4
