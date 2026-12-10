@@ -79,7 +79,7 @@ def get_cached_words(
             if cached.get("file_sig") == file_sig and "raw_words" in cached:
                 print(f"⚡ Loaded cached raw words: {cache_path}")
                 return [tuple(w) for w in cached["raw_words"]]
-        except OSError, json.JSONDecodeError, KeyError:
+        except (OSError, json.JSONDecodeError, KeyError):
             print("⚠️  Cache unreadable or outdated; re-running voice analysis...")
 
     raw_words = transcribe_raw_words(video_path, model_name=model_name, device=device)

@@ -47,4 +47,3 @@ jobs:
 
       - name: Run unit tests (pytest)
         run: poetry run pytest -v
-
