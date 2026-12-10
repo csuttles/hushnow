@@ -1,4 +1,13 @@
 # hushnow
+
+```bash
+ _               _
+| |__  _   _ ___| |__  _ __   _____      __
+| '_ \| | | / __| '_ \| '_ \ / _ \ \ /\ / /
+| | | | |_| \__ \ | | | | | | (_) \ V  V /
+|_| |_|\__,_|___/_| |_|_| |_|\___/ \_/\_/
+```
+
 Batch editing intended for my/your tarot videos
 
  * transcribes and tokenizes dialogue
