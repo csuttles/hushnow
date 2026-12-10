@@ -441,7 +441,7 @@ def export_trimmed_srt(srt_path, kept_words, padded_ranges, max_chars=42, max_du
 def main():
     parser = argparse.ArgumentParser(description="Core Longform Video Voice Restoration Engine.")
     parser.add_argument("-i", "--input", required=True, help="Input video path.")
-    parser.add_argument("-o", "--output", help="Output video path.")
+    parser.add_argument("-o", "--output", help="Output video path (default: <input>_clean.mp4).")
     parser.add_argument(
         "--pad-start",
         type=float,

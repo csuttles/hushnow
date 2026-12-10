@@ -14,7 +14,7 @@ Batch editing intended for my/your tarot videos
 
 ```bash
 cjef@jaguar:[~/src/hushnow]:(main)
-[Exit: 0] 02:13: poetry run hushnow --help
+[Exit: 0] 02:19: poetry run hushnow --help
 usage: hushnow [-h] -i INPUT [-o OUTPUT] [--pad-start PAD_START] [--pad-end PAD_END] [--max-pause MAX_PAUSE] [--extra-fillers [EXTRA_FILLERS ...]] [--no-cache]
                [--dry-run]
 
@@ -23,7 +23,7 @@ Core Longform Video Voice Restoration Engine.
 options:
   -h, --help            show this help message and exit
   -i, --input INPUT     Input video path.
-  -o, --output OUTPUT   Output video path.
+  -o, --output OUTPUT   Output video path (default: <input>_clean.mp4).
   --pad-start PAD_START
                         Lead-in padding before speech in seconds (default: 0.20).
   --pad-end PAD_END     Trailing padding after speech in seconds (default: 0.35).
