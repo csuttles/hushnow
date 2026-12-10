@@ -16,6 +16,7 @@ Batch editing intended for my/your tarot videos
  * stores (or uses) cache once initial dialogue mapping is done (useful for tuning parameters and re-running)
  * supports dry runs for tuning / info
  * probes video metadata to calibrate bitrate of exported video for efficiency
+ * calculates new bitrate based on source + a small margin of padding + 384k audio stream
  * stitches together .ts files as cleaned up mp4
  * producecs .srt and stats about file size and chunks
  * progess bar on render
