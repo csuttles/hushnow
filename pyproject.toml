@@ -1,0 +1,42 @@
+[project]
+name = "hushnow"
+version = "1.0.0"
+description = ""
+authors = [
+    {name = "cjef"}
+]
+requires-python = ">=3.14"
+dependencies = [
+    "faster-whisper (>=1.2.1,<2.0.0)",
+    "pillow (>=12.3.0,<13.0.0)"
+]
+
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"
+
+[dependency-groups]
+dev = [
+    "black (>=26.5.1,<27.0.0)",
+    "pytest (>=9.1.1,<10.0.0)",
+    "isort (>=9.0.2,<10.0.0)",
+    "pre-commit (>=4.7.0,<5.0.0)"
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.poetry.scripts]
+hushnow = "hushnow:main"
+
+[tool.black]
+line-length = 100
+target-version = ["py314"]
+
+[tool.isort]
+profile = "black"
+line_length = 100
+src_paths = ["src", "tests"]
+
