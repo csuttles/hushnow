@@ -1,6 +1,7 @@
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -9,6 +10,99 @@ from faster_whisper import BatchedInferencePipeline, WhisperModel
 
 # COMPLETELY OMITTING 'LIKE' TO PRESERVE ALL INTENTIONAL USES
 FILLER_TOKENS = ["uh", "um", "umm", "uhm", "ah", "ahh", "er", "erm"]
+DEFAULT_TARGET_LUFS = -14.0
+DEFAULT_TARGET_TP = -1.0
+DEFAULT_TARGET_LRA = 11.0
+
+
+def measure_loudness(
+    file_path,
+    target_lufs=DEFAULT_TARGET_LUFS,
+    target_tp=DEFAULT_TARGET_TP,
+    target_lra=DEFAULT_TARGET_LRA,
+):
+    """Runs FFmpeg loudnorm Pass 1 and returns measured loudness stats."""
+    af = f"loudnorm=I={target_lufs}:TP={target_tp}:LRA={target_lra}:print_format=json"
+    cmd = [
+        "ffmpeg",
+        "-hide_banner",
+        "-nostats",
+        "-i",
+        file_path,
+        "-vn",
+        "-af",
+        af,
+        "-f",
+        "null",
+        "-",
+    ]
+    res = subprocess.run(cmd, capture_output=True, text=True, check=True)
+    matches = re.findall(r"\{[\s\S]*?\}", res.stderr)
+    if not matches:
+        raise RuntimeError(f"FFmpeg loudnorm produced no JSON stats for {file_path}")
+    return json.loads(matches[-1])
+
+
+def normalize_video_audio(
+    input_path,
+    target_lufs=DEFAULT_TARGET_LUFS,
+    target_tp=DEFAULT_TARGET_TP,
+    target_lra=DEFAULT_TARGET_LRA,
+    force=False,
+):
+    """Normalizes audio via two-pass loudnorm while stream-copying video."""
+    base_name, ext = os.path.splitext(input_path)
+    norm_path = f"{base_name}_norm{ext}"
+
+    if not force and os.path.exists(norm_path):
+        if os.path.getmtime(norm_path) >= os.path.getmtime(input_path):
+            print(f"⚡ Reusing normalized video: {norm_path}")
+            return norm_path
+
+    print(f"🔊 Normalizing audio to {target_lufs:.1f} LUFS (Pass 1/2: measuring)...")
+    stats = measure_loudness(
+        input_path,
+        target_lufs=target_lufs,
+        target_tp=target_tp,
+        target_lra=target_lra,
+    )
+
+    af = (
+        f"loudnorm=I={target_lufs}:TP={target_tp}:LRA={target_lra}"
+        f":measured_I={stats['input_i']}"
+        f":measured_TP={stats['input_tp']}"
+        f":measured_LRA={stats['input_lra']}"
+        f":measured_thresh={stats['input_thresh']}"
+        f":offset={stats['target_offset']}"
+        f":linear=true:print_format=summary"
+    )
+    print(f"🔊 Normalizing audio to {target_lufs:.1f} LUFS (Pass 2/2: copying video)...")
+    cmd = [
+        "ffmpeg",
+        "-y",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-i",
+        input_path,
+        "-map",
+        "0:v:0",
+        "-map",
+        "0:a:0",
+        "-c:v",
+        "copy",
+        "-af",
+        af,
+        "-c:a",
+        "aac",
+        "-b:a",
+        "384k",
+        "-ar",
+        "48000",
+        norm_path,
+    ]
+    subprocess.run(cmd, check=True)
+    return norm_path
 
 
 def compute_padded_ranges(segments, p_start=0.20, p_end=0.35):
@@ -65,11 +159,16 @@ def transcribe_raw_words(
 
 
 def get_cached_words(
-    video_path, use_cache=True, model_name="deepdml/faster-whisper-large-v3-turbo-ct2", device="cpu"
+    video_path,
+    use_cache=True,
+    model_name="deepdml/faster-whisper-large-v3-turbo-ct2",
+    device="cpu",
+    cache_source_path=None,
 ):
     """Loads raw word timestamps from JSON cache if valid, otherwise transcribes and caches them."""
-    cache_path = f"{os.path.splitext(video_path)[0]}.whisper_cache.json"
-    stat = os.stat(video_path)
+    sig_target = cache_source_path or video_path
+    cache_path = f"{os.path.splitext(sig_target)[0]}.whisper_cache.json"
+    stat = os.stat(sig_target)
     file_sig = {"size": stat.st_size, "mtime": stat.st_mtime}
 
     if use_cache and os.path.exists(cache_path):
@@ -467,9 +566,20 @@ def main():
         help="Additional filler words to strip (e.g. --extra-fillers basically literally).",
     )
     parser.add_argument(
+        "--no-normalize",
+        action="store_true",
+        help="Disable default two-pass loudnorm audio normalization before processing.",
+    )
+    parser.add_argument(
+        "--target-lufs",
+        type=float,
+        default=DEFAULT_TARGET_LUFS,
+        help=f"Target integrated loudness in LUFS (default: {DEFAULT_TARGET_LUFS}).",
+    )
+    parser.add_argument(
         "--no-cache",
         action="store_true",
-        help="Ignore existing .whisper_cache.json and re-transcribe.",
+        help="Ignore existing .whisper_cache.json (and re-run normalization).",
     )
     parser.add_argument(
         "--dry-run",
@@ -487,49 +597,77 @@ def main():
     base_name, ext = os.path.splitext(resolved_path)
     output_video = args.output if args.output else f"{base_name}_clean{ext}"
 
-    raw_words = get_cached_words(resolved_path, use_cache=not args.no_cache)
-    active_fillers = set(FILLER_TOKENS) | {w.lower() for w in args.extra_fillers}
-    vocal_blocks, kept_words = build_speech_blocks(
-        raw_words,
-        filler_tokens=active_fillers,
-        max_pause_gap=args.max_pause,
-    )
+    working_path = resolved_path
+    working_path = resolved_path
+    created_norm_file = None
 
-    if args.dry_run:
-        padded_ranges = compute_padded_ranges(
-            vocal_blocks, p_start=args.pad_start, p_end=args.pad_end
+    try:
+        if not args.no_normalize:
+            working_path = normalize_video_audio(
+                resolved_path,
+                target_lufs=args.target_lufs,
+                force=args.no_cache,
+            )
+            if working_path != resolved_path:
+                created_norm_file = working_path
+
+        raw_words = get_cached_words(
+            working_path,
+            use_cache=not args.no_cache,
+            cache_source_path=resolved_path,
         )
-        if not padded_ranges:
-            print("❌ No valid speech remaining with current thresholds.")
+        active_fillers = set(FILLER_TOKENS) | {w.lower() for w in args.extra_fillers}
+        vocal_blocks, kept_words = build_speech_blocks(
+            raw_words,
+            filler_tokens=active_fillers,
+            max_pause_gap=args.max_pause,
+        )
+
+        if args.dry_run:
+            padded_ranges = compute_padded_ranges(
+                vocal_blocks, p_start=args.pad_start, p_end=args.pad_end
+            )
+            if not padded_ranges:
+                print("❌ No valid speech remaining with current thresholds.")
+                return
+
+            original_duration = get_media_duration(working_path)
+            est_duration = sum(pe - ps for ps, pe in padded_ranges)
+            print(
+                f"🧪 Dry Run Preview ({len(padded_ranges)} fragments "
+                f"| pad: -{args.pad_start:.2f}s / +{args.pad_end:.2f}s "
+                f"| max-pause: {args.max_pause:.2f}s):"
+            )
+            if original_duration > 0:
+                trimmed = max(0.0, original_duration - est_duration)
+                pct_saved = (trimmed / original_duration) * 100
+                print(
+                    f"📊 Est. Time: {format_duration(original_duration)} ➔ "
+                    f"{format_duration(est_duration)} "
+                    f"(Removes {format_duration(trimmed)} / {pct_saved:.1f}% dead air & fillers)"
+                )
+            srt_output = f"{os.path.splitext(output_video)[0]}.srt"
+            export_trimmed_srt(srt_output, kept_words, padded_ranges)
             return
 
-        original_duration = get_media_duration(resolved_path)
-        est_duration = sum(pe - ps for ps, pe in padded_ranges)
-        print(
-            f"🧪 Dry Run Preview ({len(padded_ranges)} fragments | pad: -{args.pad_start:.2f}s / +{args.pad_end:.2f}s | max-pause: {args.max_pause:.2f}s):"
+        padded_ranges = stitch_longform_locally(
+            working_path,
+            output_video,
+            vocal_blocks,
+            p_start=args.pad_start,
+            p_end=args.pad_end,
         )
-        if original_duration > 0:
-            trimmed = max(0.0, original_duration - est_duration)
-            pct_saved = (trimmed / original_duration) * 100
-            print(
-                f"📊 Est. Time: {format_duration(original_duration)} ➔ {format_duration(est_duration)} "
-                f"(Removes {format_duration(trimmed)} / {pct_saved:.1f}% dead air & fillers)"
-            )
-        srt_output = f"{os.path.splitext(output_video)[0]}.srt"
-        export_trimmed_srt(srt_output, kept_words, padded_ranges)
-        return
 
-    padded_ranges = stitch_longform_locally(
-        resolved_path,
-        output_video,
-        vocal_blocks,
-        p_start=args.pad_start,
-        p_end=args.pad_end,
-    )
-
-    if padded_ranges:
-        srt_output = f"{os.path.splitext(output_video)[0]}.srt"
-        export_trimmed_srt(srt_output, kept_words, padded_ranges)
+        if padded_ranges:
+            srt_output = f"{os.path.splitext(output_video)[0]}.srt"
+            export_trimmed_srt(srt_output, kept_words, padded_ranges)
+    finally:
+        if created_norm_file and not args.dry_run and os.path.exists(created_norm_file):
+            try:
+                os.remove(created_norm_file)
+                print(f"🧹 Removed temporary normalized video: {created_norm_file}")
+            except OSError as e:
+                print(f"⚠️  Could not remove temporary file {created_norm_file} ({e})")
 
 
 if __name__ == "__main__":
