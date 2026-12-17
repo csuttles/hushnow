@@ -10,7 +10,7 @@ from faster_whisper import BatchedInferencePipeline, WhisperModel
 
 # COMPLETELY OMITTING 'LIKE' TO PRESERVE ALL INTENTIONAL USES
 FILLER_TOKENS = ["uh", "um", "umm", "uhm", "ah", "ahh", "er", "erm"]
-DEFAULT_TARGET_LUFS = -14.0
+DEFAULT_TARGET_LUFS = -20.0
 DEFAULT_TARGET_TP = -1.0
 DEFAULT_TARGET_LRA = 11.0
 
@@ -129,10 +129,10 @@ def transcribe_raw_words(
     print("⏳ Analyzing voice tracking data and word timestamps...")
 
     vad_config = {
-        "threshold": 0.45,
+        "threshold": 0.22,
         "min_speech_duration_ms": 250,
         "max_speech_duration_s": 18.0,
-        "min_silence_duration_ms": 500,
+        "min_silence_duration_ms": 750,
         "speech_pad_ms": 300,
     }
 
@@ -544,20 +544,20 @@ def main():
     parser.add_argument(
         "--pad-start",
         type=float,
-        default=0.20,
-        help="Lead-in padding before speech in seconds (default: 0.20).",
+        default=0.33,
+        help="Lead-in padding before speech in seconds (default: 0.33).",
     )
     parser.add_argument(
         "--pad-end",
         type=float,
-        default=0.35,
-        help="Trailing padding after speech in seconds (default: 0.35).",
+        default=0.44,
+        help="Trailing padding after speech in seconds (default: 0.44).",
     )
     parser.add_argument(
         "--max-pause",
         type=float,
-        default=0.50,
-        help="Silence gap threshold in seconds before cutting (default: 0.50).",
+        default=0.65,
+        help="Silence gap threshold in seconds before cutting (default: 0.65).",
     )
     parser.add_argument(
         "--extra-fillers",
