@@ -191,7 +191,7 @@ def test_cli_dry_run_end_to_end(tmp_path, monkeypatch):
         ],
     }
     cache_file.write_text(json.dumps(cache_payload), encoding="utf-8")
-
+    monkeypatch.setattr(hushnow, "normalize_video_audio", lambda path, **_: path)
     monkeypatch.setattr(hushnow, "get_media_duration", lambda _: 10.0)
     monkeypatch.setattr(
         sys,
