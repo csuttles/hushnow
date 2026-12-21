@@ -38,7 +38,7 @@ def test_measure_and_normalize_two_pass(tmp_path, monkeypatch):
     norm_path = mod.normalize_video_audio(str(src))
     assert norm_path == str(tmp_path / "reading_norm.mp4")
     assert len(recorded_cmds) == 2
-    assert "loudnorm=I=-14.0:TP=-1.0:LRA=11.0:print_format=json" in recorded_cmds[0]
+    assert "loudnorm=I=-20.0:TP=-1.0:LRA=11.0:print_format=json" in recorded_cmds[0]
     assert "-c:v" in recorded_cmds[1] and "copy" in recorded_cmds[1]
     assert "measured_I=-21.40" in recorded_cmds[1][recorded_cmds[1].index("-af") + 1]
 
@@ -69,7 +69,7 @@ def test_cache_anchors_to_source_video(tmp_path, monkeypatch):
     assert len(calls) == 1
 
 
-def test_main_normalizes_at_minus_14_and_cleans_up(tmp_path, monkeypatch):
+def test_main_normalizes_at_default_level_and_cleans_up(tmp_path, monkeypatch):
     src = tmp_path / "reading.mp4"
     norm = tmp_path / "reading_norm.mp4"
     src.write_bytes(b"raw")
@@ -88,7 +88,7 @@ def test_main_normalizes_at_minus_14_and_cleans_up(tmp_path, monkeypatch):
 
     mod.main()
 
-    assert seen_targets == [(str(src), -14.0, False)]
+    assert seen_targets == [(str(src), mod.DEFAULT_TARGET_LUFS, False)]
     assert not os.path.exists(norm)
 
 
