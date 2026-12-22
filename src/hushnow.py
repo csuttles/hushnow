@@ -14,6 +14,11 @@ DEFAULT_TARGET_LUFS = -20.0
 DEFAULT_TARGET_TP = -1.0
 DEFAULT_TARGET_LRA = 11.0
 
+# ARG DEFAULTS
+DEFAULT_MAX_PAUSE = 0.66
+DEFAULT_PAD_END = 0.66
+DEFAULT_PAD_START = 0.66
+
 
 def measure_loudness(
     file_path,
@@ -544,20 +549,20 @@ def main():
     parser.add_argument(
         "--pad-start",
         type=float,
-        default=0.33,
-        help="Lead-in padding before speech in seconds (default: 0.33).",
+        default=DEFAULT_PAD_START,
+        help=f"Lead-in padding before speech in seconds (default: {DEFAULT_PAD_START}).",
     )
     parser.add_argument(
         "--pad-end",
         type=float,
-        default=0.44,
-        help="Trailing padding after speech in seconds (default: 0.44).",
+        default=DEFAULT_PAD_END,
+        help=f"Trailing padding after speech in seconds (default: {DEFAULT_PAD_START}).",
     )
     parser.add_argument(
         "--max-pause",
         type=float,
-        default=0.65,
-        help="Silence gap threshold in seconds before cutting (default: 0.65).",
+        default=DEFAULT_MAX_PAUSE,
+        help=f"Silence gap threshold in seconds before cutting (default: {DEFAULT_MAX_PAUSE}).",
     )
     parser.add_argument(
         "--extra-fillers",
